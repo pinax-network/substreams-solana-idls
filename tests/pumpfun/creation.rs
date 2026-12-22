@@ -55,11 +55,14 @@ fn captured_v2_creation_retains_existing_types_and_payloads() {
 
 #[test]
 fn only_complete_supported_creation_lengths_are_admitted() {
+    // Both exact historical layouts share the current discriminator and prefix.
     for length in 0..CURRENT_INSTRUCTION.len() {
-        if length == 58 {
-            continue;
-        } // Exact V2 prefix is intentionally supported.
-        assert!(instructions::unpack(&CURRENT_INSTRUCTION[..length]).is_err(), "instruction length {length}");
+        let decoded = instructions::unpack(&CURRENT_INSTRUCTION[..length]);
+        match length {
+            58 => assert!(matches!(decoded, Ok(PumpFunAmmInstruction::CreatePoolV2(_)))),
+            60 => assert!(matches!(decoded, Ok(PumpFunAmmInstruction::CreatePoolCashback(_)))),
+            _ => assert!(decoded.is_err(), "instruction length {length}"),
+        }
     }
     for length in 0..CURRENT_EVENT.len() {
         if length == 341 {
@@ -108,4 +111,52 @@ fn official_option_wrappers_have_no_borsh_option_tag() {
     let mut bytes = Vec::new();
     instructions::OptionU64(123).serialize(&mut bytes).unwrap();
     assert_eq!(bytes, 123u64.to_le_bytes());
+}
+
+#[test]
+fn captured_cashback_creation_is_exact_and_preserves_shared_fields() {
+    let raw = include_bytes!("fixtures/create-pool-cashback.instruction.bin");
+    let event_raw = include_bytes!("fixtures/create-pool-cashback.event.bin");
+    let PumpFunAmmInstruction::CreatePoolCashback(init) = instructions::unpack(raw).unwrap() else {
+        panic!("wrong cashback creation variant")
+    };
+    let PumpFunAmmEvent::CreatePoolEventV3(event) = events::unpack(event_raw).unwrap() else {
+        panic!("wrong event variant")
+    };
+    assert_eq!(raw.len(), 60);
+    assert_eq!(event_raw.len(), 352);
+    assert_eq!(init.base.index, event.base.index);
+    assert_eq!(init.base.base_amount_in, event.base.base_amount_in);
+    assert_eq!(init.base.quote_amount_in, event.base.quote_amount_in);
+    assert_eq!(init.base.coin_creator, event.base.coin_creator);
+    assert_eq!(init.is_mayhem_mode, event.is_mayhem_mode);
+    assert!(!init.is_mayhem_mode && !init.is_cashback_coin.0);
+    assert_ne!(event.base.pool.to_bytes(), [0; 32]);
+    assert_ne!(event.base.base_mint, event.base.quote_mint);
+    assert_eq!(borsh::to_vec(&init).unwrap(), raw[8..]);
+    assert_eq!(borsh::to_vec(&event).unwrap(), event_raw[16..]);
+    let old = instructions::unpack(CURRENT_INSTRUCTION).unwrap();
+    assert_eq!(borsh::to_vec(&old).unwrap()[0], 13);
+    assert_eq!(borsh::to_vec(&PumpFunAmmInstruction::CreatePoolCashback(init)).unwrap()[0], 14);
+}
+
+#[test]
+fn cashback_creation_rejects_invalid_bools_and_partial_suffixes() {
+    let raw = include_bytes!("fixtures/create-pool-cashback.instruction.bin");
+    for pos in [58, 59] {
+        let mut damaged = raw.to_vec();
+        damaged[pos] = 2;
+        assert!(instructions::unpack(&damaged).is_err());
+    }
+    let mut enabled = raw.to_vec();
+    enabled[59] = 1;
+    let PumpFunAmmInstruction::CreatePoolCashback(init) = instructions::unpack(&enabled).unwrap() else {
+        panic!("wrong cashback creation variant")
+    };
+    assert!(init.is_cashback_coin.0 && !init.is_mayhem_mode);
+    assert_eq!(borsh::to_vec(&init).unwrap(), enabled[8..]);
+    assert!(instructions::unpack(&raw[..59]).is_err());
+    let mut oversized = raw.to_vec();
+    oversized.push(0);
+    assert!(instructions::unpack(&oversized).is_err());
 }

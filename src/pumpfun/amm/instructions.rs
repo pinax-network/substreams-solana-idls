@@ -12,6 +12,7 @@ const BUY_EXACT_QUOTE_IN: [u8; 8] = [198, 46, 21, 82, 180, 217, 232, 112]; // c6
 const SELL: [u8; 8] = [51, 230, 133, 164, 1, 127, 131, 173]; // 33e685a4017f83ad
 const CREATE_CONFIG: [u8; 8] = [201, 207, 243, 114, 75, 111, 47, 189];
 const CREATE_POOL: [u8; 8] = [233, 146, 209, 142, 207, 104, 64, 188]; // e992d18ecf6840bc
+const CREATE_POOL_CASHBACK_PAYLOAD_SIZE: usize = 52;
 const CREATE_POOL_V3_PAYLOAD_SIZE: usize = 62;
 const DEPOSIT: [u8; 8] = [242, 35, 198, 137, 82, 225, 242, 182];
 const DISABLE: [u8; 8] = [185, 173, 187, 90, 216, 15, 238, 233];
@@ -40,6 +41,7 @@ pub enum PumpFunAmmInstruction {
     Unknown,
     // Append new variants to preserve the existing Borsh enum discriminants.
     CreatePoolV3(CreatePoolInstructionV3),
+    CreatePoolCashback(CreatePoolInstructionCashback),
 }
 
 // -------------------------------------------------------------------------
@@ -75,6 +77,15 @@ pub struct CreatePoolInstructionV2 {
     pub base_amount_in: u64,
     pub quote_amount_in: u64,
     pub coin_creator: Pubkey,
+}
+
+/// Historical Pump AMM IDL 2c22246 (60 bytes with the discriminator).
+/// No creator fee, fee-edit permission, or holder reward arguments exist here.
+#[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct CreatePoolInstructionCashback {
+    pub base: CreatePoolInstructionV2,
+    pub is_mayhem_mode: bool,
+    pub is_cashback_coin: OptionBool,
 }
 
 /// Current IDL creation arguments. The first fields retain the V2 wire layout.
@@ -156,6 +167,9 @@ impl<'a> TryFrom<&'a [u8]> for PumpFunAmmInstruction {
             BUY_EXACT_QUOTE_IN => Self::BuyExactQuoteIn(BuyExactQuoteInInstruction::try_from_slice(payload)?),
             SELL => Self::Sell(SellInstruction::try_from_slice(payload)?),
             CREATE_CONFIG => Self::CreateConfig(CreateConfigInstruction::try_from_slice(payload)?),
+            CREATE_POOL if payload.len() == CREATE_POOL_CASHBACK_PAYLOAD_SIZE => {
+                Self::CreatePoolCashback(CreatePoolInstructionCashback::try_from_slice(payload)?)
+            }
             CREATE_POOL if payload.len() == CREATE_POOL_V3_PAYLOAD_SIZE => Self::CreatePoolV3(CreatePoolInstructionV3::try_from_slice(payload)?),
             CREATE_POOL => Self::CreatePoolV2(CreatePoolInstructionV2::try_from_slice(payload)?),
             DEPOSIT => Self::Deposit(DepositInstruction::try_from_slice(payload)?),
