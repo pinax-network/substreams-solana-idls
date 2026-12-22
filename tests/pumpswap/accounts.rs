@@ -252,3 +252,21 @@ fn trade_accounts_reports_missing_required_account() {
         }
     ));
 }
+
+#[test]
+fn event_accounts_require_the_program_without_weakening_trade_accounts() {
+    let keys = full_v2_accounts();
+    for size in [17, 19] {
+        let tx = make_tx(&keys[..size]);
+        let ix = tx.walk_instructions().next().unwrap();
+        let context = get_trade_event_accounts(&ix).unwrap();
+        assert_eq!(context.event_authority, pubkey(EVENT_AUTHORITY));
+        assert_eq!(context.program, pubkey(PUMP_PROGRAM));
+    }
+    for size in [15, 16] {
+        let tx = make_tx(&keys[..size]);
+        let ix = tx.walk_instructions().next().unwrap();
+        assert!(get_sell_accounts(&ix).is_ok());
+        assert!(matches!(get_trade_event_accounts(&ix), Err(AccountsError::Missing { index, .. }) if index == size));
+    }
+}

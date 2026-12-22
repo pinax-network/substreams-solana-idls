@@ -112,11 +112,10 @@ pub enum PumpSwapAccount {
 // -----------------------------------------------------------------------------
 //
 // Source of truth: `pumpswap/idl.json` — the `buy`, `sell`, and
-// `buy_exact_quote_in` instructions all share the same first 11 accounts in
-// the same order. The trailing PDAs (event_authority, program, accumulators,
-// fee_config, …) vary by IDL version. Only the V2 `coin_creator_vault_*`
-// accounts at indices 17/18 are exposed because they are the only trailing
-// fields downstream consumers need.
+// `buy_exact_quote_in` instructions all share the same first 17 accounts in
+// the same order. TradeAccounts requires the first 11. Event verification also
+// needs the parent trade's self-CPI accounts at 15 and 16. The V2 creator vault
+// accounts at 17 and 18 remain optional.
 //
 // IMPORTANT: do not hand-index `instruction.accounts().get(N)` against this
 // layout in adapter code. Use `TradeAccounts::try_from(ix)` so a future IDL
@@ -132,6 +131,8 @@ pub const IDX_POOL_BASE_TOKEN_ACCOUNT: usize = 7;
 pub const IDX_POOL_QUOTE_TOKEN_ACCOUNT: usize = 8;
 pub const IDX_PROTOCOL_FEE_RECIPIENT: usize = 9;
 pub const IDX_PROTOCOL_FEE_RECIPIENT_TOKEN_ACCOUNT: usize = 10;
+pub const IDX_EVENT_AUTHORITY: usize = 15;
+pub const IDX_PROGRAM: usize = 16;
 // V2 trailing optional accounts.
 pub const IDX_COIN_CREATOR_VAULT_ATA: usize = 17;
 pub const IDX_COIN_CREATOR_VAULT_AUTHORITY: usize = 18;
@@ -164,12 +165,7 @@ impl<'ix> TryFrom<&InstructionView<'ix>> for TradeAccounts {
             crate::common::accounts::to_pubkey(name, index, a.0)
         };
 
-        let get_opt = |index: usize| -> Option<Pubkey> {
-            accounts
-                .get(index)
-                .and_then(|a| a.0.as_slice().try_into().ok())
-                .map(Pubkey::new_from_array)
-        };
+        let get_opt = |index: usize| -> Option<Pubkey> { accounts.get(index).and_then(|a| a.0.as_slice().try_into().ok()).map(Pubkey::new_from_array) };
 
         Ok(TradeAccounts {
             pool: get_req(IDX_POOL, "pool")?,
@@ -182,14 +178,31 @@ impl<'ix> TryFrom<&InstructionView<'ix>> for TradeAccounts {
             pool_base_token_account: get_req(IDX_POOL_BASE_TOKEN_ACCOUNT, "pool_base_token_account")?,
             pool_quote_token_account: get_req(IDX_POOL_QUOTE_TOKEN_ACCOUNT, "pool_quote_token_account")?,
             protocol_fee_recipient: get_req(IDX_PROTOCOL_FEE_RECIPIENT, "protocol_fee_recipient")?,
-            protocol_fee_recipient_token_account: get_req(
-                IDX_PROTOCOL_FEE_RECIPIENT_TOKEN_ACCOUNT,
-                "protocol_fee_recipient_token_account",
-            )?,
+            protocol_fee_recipient_token_account: get_req(IDX_PROTOCOL_FEE_RECIPIENT_TOKEN_ACCOUNT, "protocol_fee_recipient_token_account")?,
             coin_creator_vault_ata: get_opt(IDX_COIN_CREATOR_VAULT_ATA),
             coin_creator_vault_authority: get_opt(IDX_COIN_CREATOR_VAULT_AUTHORITY),
         })
     }
+}
+
+/// The parent trade's event emission accounts, shared by buy, sell and buy_exact_quote_in.
+/// This separate accessor keeps the minimum account count for TradeAccounts unchanged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TradeEventAccounts {
+    pub event_authority: Pubkey,
+    pub program: Pubkey,
+}
+
+pub fn get_trade_event_accounts(ix: &InstructionView) -> Result<TradeEventAccounts, AccountsError> {
+    let accounts = ix.accounts();
+    let get = |index: usize, name: &'static str| {
+        let a = accounts.get(index).ok_or(AccountsError::Missing { name, index })?;
+        crate::common::accounts::to_pubkey(name, index, a.0)
+    };
+    Ok(TradeEventAccounts {
+        event_authority: get(IDX_EVENT_AUTHORITY, "event_authority")?,
+        program: get(IDX_PROGRAM, "program")?,
+    })
 }
 
 /// Resolve the typed account list for a `buy` instruction.
