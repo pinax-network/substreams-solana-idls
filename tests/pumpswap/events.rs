@@ -114,3 +114,48 @@ fn test_unknown_event() {
     let data = [0u8; 16];
     assert!(unpack_event(&data).is_err());
 }
+
+#[test]
+fn trade_context_matches_the_v1_account_prefix_and_accepts_extensions() {
+    use substreams_solana_idls::pumpfun::amm::events::{BuyEventV1, SellEventV1};
+    const TAG: [u8; 8] = [0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d];
+    for (disc, direction) in [(BUY_EVENT, TradeDirection::Buy), (SELL_EVENT, TradeDirection::Sell)] {
+        let mut data = TAG.to_vec();
+        data.extend_from_slice(&disc);
+        for value in 1..=14u64 {
+            data.extend_from_slice(&value.to_le_bytes());
+        }
+        for key in 1..=6 {
+            data.extend_from_slice(&[key; 32]);
+        }
+        // Pin the prefix to both original Borsh types, independently of the new parser.
+        if direction == TradeDirection::Buy {
+            let original: BuyEventV1 = borsh::from_slice(&data[16..]).unwrap();
+            assert_eq!(original.pool.to_bytes(), [1; 32]);
+            assert_eq!(original.protocol_fee_recipient_token_account.to_bytes(), [6; 32]);
+        } else {
+            let original: SellEventV1 = borsh::from_slice(&data[16..]).unwrap();
+            assert_eq!(original.pool.to_bytes(), [1; 32]);
+            assert_eq!(original.protocol_fee_recipient_token_account.to_bytes(), [6; 32]);
+        }
+        let context = unpack_trade_event_context(&data).unwrap().unwrap();
+        assert_eq!(context.trade.direction, direction);
+        assert_eq!((context.trade.base_amount, context.trade.quote_amount), (2, 8));
+        assert_eq!(context.pool.to_bytes(), [1; 32]);
+        assert_eq!(context.trade.user, [2; 32]);
+        assert_eq!(context.user_base_token_account.to_bytes(), [3; 32]);
+        assert_eq!(context.user_quote_token_account.to_bytes(), [4; 32]);
+        assert_eq!(context.protocol_fee_recipient.to_bytes(), [5; 32]);
+        assert_eq!(context.protocol_fee_recipient_token_account.to_bytes(), [6; 32]);
+        for end in 0..data.len() {
+            assert!(unpack_trade_event_context(&data[..end]).is_err());
+        }
+        assert_eq!(unpack_trade_event_minimal(&data[..192]).unwrap(), Some(context.trade.clone()));
+        data.extend_from_slice(&[0xaa; 128]);
+        assert_eq!(unpack_trade_event_context(&data).unwrap(), Some(context));
+        data[8..16].copy_from_slice(&DEPOSIT_EVENT);
+        assert_eq!(unpack_trade_event_context(&data).unwrap(), None);
+        data[0] ^= 1;
+        assert!(unpack_trade_event_context(&data).is_err());
+    }
+}

@@ -62,3 +62,10 @@ cargo tree --locked --edges normal,build,dev
 ```
 
 The crate should not depend on the `substreams` SDK or its WASM allocator symbols.
+
+For PumpSwap trade verification, pair `pumpswap::accounts::get_trade_event_accounts`
+on the parent trade with `pumpswap::events::unpack_trade_event_context` on the event
+self-CPI. The event parser requires the account prefix through the protocol fee
+recipient token account and accepts appended fields. The minimal decoder remains
+available for older consumers. The caller must prove successful execution and
+the immediate parent relationship before comparing these accounts.

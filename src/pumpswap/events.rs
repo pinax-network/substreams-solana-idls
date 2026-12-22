@@ -376,7 +376,8 @@ const ANCHOR_SELF_CPI_TAG: [u8; 8] = [0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 
 // the 8th. `user` is the second pubkey, after `pool`.
 const BASE_AMOUNT_OFFSET: usize = 8;
 const QUOTE_AMOUNT_OFFSET: usize = 56;
-const USER_OFFSET: usize = 144;
+const POOL_OFFSET: usize = 112;
+const USER_OFFSET: usize = POOL_OFFSET + 32;
 const TRADE_PAYLOAD_MIN_LEN: usize = USER_OFFSET + 32; // 176 bytes
 
 /// Decode a pump.fun AMM trade event into the stable subset of fields that
@@ -409,24 +410,47 @@ pub fn unpack_trade_event_minimal(data: &[u8]) -> Result<Option<TradeEventMinima
     if payload.len() < TRADE_PAYLOAD_MIN_LEN {
         return Err(ParseError::TooShort(payload.len()));
     }
-    let base_amount = u64::from_le_bytes(
-        payload[BASE_AMOUNT_OFFSET..BASE_AMOUNT_OFFSET + 8]
-            .try_into()
-            .expect("len 8"),
-    );
-    let quote_amount = u64::from_le_bytes(
-        payload[QUOTE_AMOUNT_OFFSET..QUOTE_AMOUNT_OFFSET + 8]
-            .try_into()
-            .expect("len 8"),
-    );
-    let user: [u8; 32] = payload[USER_OFFSET..USER_OFFSET + 32]
-        .try_into()
-        .expect("len 32");
+    let base_amount = u64::from_le_bytes(payload[BASE_AMOUNT_OFFSET..BASE_AMOUNT_OFFSET + 8].try_into().expect("len 8"));
+    let quote_amount = u64::from_le_bytes(payload[QUOTE_AMOUNT_OFFSET..QUOTE_AMOUNT_OFFSET + 8].try_into().expect("len 8"));
+    let user: [u8; 32] = payload[USER_OFFSET..USER_OFFSET + 32].try_into().expect("len 32");
     Ok(Some(TradeEventMinimal {
         direction,
         user,
         base_amount,
         quote_amount,
+    }))
+}
+
+/// Trade evidence shared by the original and extended BuyEvent / SellEvent layouts.
+/// The token accounts are distinct from the trader and from the pool's vaults.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TradeEventContext {
+    pub trade: TradeEventMinimal,
+    pub pool: Pubkey,
+    pub user_base_token_account: Pubkey,
+    pub user_quote_token_account: Pubkey,
+    pub protocol_fee_recipient: Pubkey,
+    pub protocol_fee_recipient_token_account: Pubkey,
+}
+
+/// Decode the Anchor self-CPI envelope through the last V1 account. The strict
+/// full-event parser and the shorter minimal API retain their own contracts.
+/// An appended suffix is allowed, but a partial account list is never evidence.
+pub fn unpack_trade_event_context(data: &[u8]) -> Result<Option<TradeEventContext>, ParseError> {
+    let Some(trade) = unpack_trade_event_minimal(data)? else {
+        return Ok(None);
+    };
+    // The minimal decoder has already checked the envelope and payload through user.
+    let payload = &data[16..];
+    let pool = Pubkey::try_from_slice(&payload[POOL_OFFSET..USER_OFFSET])?;
+    let mut accounts = &payload[TRADE_PAYLOAD_MIN_LEN..];
+    Ok(Some(TradeEventContext {
+        trade,
+        pool,
+        user_base_token_account: Pubkey::deserialize(&mut accounts)?,
+        user_quote_token_account: Pubkey::deserialize(&mut accounts)?,
+        protocol_fee_recipient: Pubkey::deserialize(&mut accounts)?,
+        protocol_fee_recipient_token_account: Pubkey::deserialize(&mut accounts)?,
     }))
 }
 
@@ -514,10 +538,7 @@ mod minimal_tests {
     fn errors_on_data_without_anchor_cpi_tag() {
         let mut data = make_event(BUY_EVENT, 1, 1, pk(0xff), &[]);
         data[..8].fill(0);
-        assert!(matches!(
-            unpack_trade_event_minimal(&data),
-            Err(ParseError::Unknown(_))
-        ));
+        assert!(matches!(unpack_trade_event_minimal(&data), Err(ParseError::Unknown(_))));
     }
 
     #[test]
@@ -526,21 +547,12 @@ mod minimal_tests {
         data.extend_from_slice(&ANCHOR_SELF_CPI_TAG);
         data.extend_from_slice(&BUY_EVENT);
         data.extend_from_slice(&[0u8; 100]); // < 176-byte minimum
-        assert!(matches!(
-            unpack_trade_event_minimal(&data),
-            Err(ParseError::TooShort(_))
-        ));
+        assert!(matches!(unpack_trade_event_minimal(&data), Err(ParseError::TooShort(_))));
     }
 
     #[test]
     fn errors_on_data_too_short_for_envelope() {
-        assert!(matches!(
-            unpack_trade_event_minimal(&[]),
-            Err(ParseError::TooShort(_))
-        ));
-        assert!(matches!(
-            unpack_trade_event_minimal(&ANCHOR_SELF_CPI_TAG),
-            Err(ParseError::TooShort(_))
-        ));
+        assert!(matches!(unpack_trade_event_minimal(&[]), Err(ParseError::TooShort(_))));
+        assert!(matches!(unpack_trade_event_minimal(&ANCHOR_SELF_CPI_TAG), Err(ParseError::TooShort(_))));
     }
 }
