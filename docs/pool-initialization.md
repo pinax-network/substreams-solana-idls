@@ -5,8 +5,9 @@ transaction success, successful parent invocations, account ownership, or that a
 pool is new. Consumers must establish those facts before persisting metadata.
 Account helpers validate the required positions and 32-byte keys; they permit
 remaining accounts when the program contract does. Instruction parsers reject
-unknown discriminators, incomplete fields and trailing bytes, except for the two
-explicitly documented Pump `create_v2` EOF boundaries described below.
+unknown discriminators and require complete known layouts. The documented
+exceptions cover Pump `create_v2` EOF boundaries and the exact Launchpad
+reservation for an absent transfer fee.
 
 This page records the additive initializer coverage introduced after revision
 `5c7a36d416a75cdd8d3affd51d292d2b88426776`. It is not a claim that every protocol
@@ -108,6 +109,48 @@ values. The compressed RPC responses are retained beside the extracts, which
 record IDL account addresses, owners, slots, and response/data/IDL hashes.
 This is program-published IDL provenance, not a successful creation fixture.
 See the [service documentation](https://idl.solana.com/docs).
+
+## Historical pool creation
+
+### Meteora Dynamic AMM v1
+
+Use [`meteora::amm::initialization::decode`](../src/meteora/amm/initialization.rs)
+for the ordered mint pair, pool, token program and optional custody accounts.
+It checks the argument layout and program accounts together. Two permissioned
+variants have the same account count but different vault roles. A creation
+without a deposit leaves both custody accounts absent. Never substitute a vault
+state or LP receipt account for a token account.
+
+The six named public initialization selectors use the Anchor snake_case names.
+The instruction reader still accepts the older camelCase selectors. The early
+`Initialize` and permissioned deposit forms have their own checks in the
+identity reader. The [layout tests](../tests/meteora/pool_initialization.rs)
+cover historical curve arguments and pre-metadata accounts.
+
+### Raydium Launchpad
+
+[`InitializeWithToken2022`](../src/raydium/launchpad/instructions.rs) normally
+ends with a Borsh option for transfer fees. Some clients reserve ten bytes
+for the two fee fields even when the option is absent. Only a decoded
+`None` followed by exactly ten zero bytes is accepted as this alternative.
+A present fee must consume the payload. The [CPI event reader](../src/raydium/launchpad/anchor_cpi_event.rs)
+accepts the bundled IDL marker for `PoolCreateEvent` as well as the previous
+marker. An event by itself cannot prove that an initializer committed.
+
+### Raydium AMM v4
+
+[`raydium::amm::v4::historical`](../src/raydium/amm/v4/historical.rs)
+separates an early signed 108-byte instruction and two-byte forms from
+the canonical `Initialize` and `Initialize2` readers. The two-byte form
+could also be a truncated instruction. A successful parse only supplies
+the proposed accounts and layout. When the layout uses a separate order
+setup, call `Initialize::setup` on the following instruction to bind the
+pool, vaults, orders and market.
+
+Consumers must verify the actual AMM program, era, signer or allocation,
+committed invocation tree, Serum operations, SPL minting and both vault
+balances before admitting a creation. Keep the coin and PC mints in
+instruction order, independent of trade direction.
 
 ## Aldrin AMM V2 source binding and captured evidence
 

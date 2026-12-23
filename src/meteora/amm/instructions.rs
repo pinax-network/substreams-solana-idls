@@ -184,9 +184,18 @@ pub enum PoolType {
 // -----------------------------------------------------------------------------
 // Discriminators
 // -----------------------------------------------------------------------------
-pub const INITIALIZE_PERMISSIONED_POOL: [u8; 8] = [228, 5, 176, 43, 24, 227, 14, 223];
-pub const INITIALIZE_PERMISSIONLESS_POOL: [u8; 8] = [76, 220, 118, 106, 102, 109, 153, 49];
-pub const INITIALIZE_PERMISSIONLESS_POOL_WITH_FEE_TIER: [u8; 8] = [94, 117, 139, 171, 48, 253, 193, 43];
+// Anchor hashes global:<snake_case_name>. Keep accepting the camelCase
+// selectors used by earlier releases of this crate for these IDL entries.
+const IDL_INITIALIZE_PERMISSIONED_POOL: [u8; 8] = [228, 5, 176, 43, 24, 227, 14, 223];
+const IDL_INITIALIZE_PERMISSIONLESS_POOL: [u8; 8] = [76, 220, 118, 106, 102, 109, 153, 49];
+const IDL_INITIALIZE_PERMISSIONLESS_POOL_WITH_FEE_TIER: [u8; 8] = [94, 117, 139, 171, 48, 253, 193, 43];
+const IDL_INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG: [u8; 8] = [34, 128, 121, 45, 171, 62, 210, 126];
+const IDL_INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG2: [u8; 8] = [71, 208, 43, 98, 147, 202, 246, 30];
+const IDL_INITIALIZE_CUSTOMIZABLE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL: [u8; 8] = [119, 240, 111, 39, 145, 106, 180, 83];
+
+pub const INITIALIZE_PERMISSIONED_POOL: [u8; 8] = [77, 85, 178, 157, 50, 48, 212, 126];
+pub const INITIALIZE_PERMISSIONLESS_POOL: [u8; 8] = [118, 173, 41, 157, 173, 72, 97, 103];
+pub const INITIALIZE_PERMISSIONLESS_POOL_WITH_FEE_TIER: [u8; 8] = [6, 135, 68, 147, 229, 82, 169, 113];
 pub const ENABLE_OR_DISABLE_POOL: [u8; 8] = [46, 119, 222, 229, 144, 207, 255, 126];
 pub const SWAP: [u8; 8] = [248, 198, 158, 145, 225, 117, 135, 200];
 pub const REMOVE_LIQUIDITY_SINGLE_SIDE: [u8; 8] = [186, 59, 62, 74, 79, 177, 167, 202];
@@ -203,9 +212,9 @@ pub const LOCK: [u8; 8] = [21, 19, 208, 43, 237, 62, 255, 87];
 pub const CLAIM_FEE: [u8; 8] = [96, 222, 96, 162, 109, 168, 75, 80];
 pub const CREATE_CONFIG: [u8; 8] = [216, 151, 219, 59, 152, 235, 155, 234];
 pub const CLOSE_CONFIG: [u8; 8] = [180, 88, 124, 46, 245, 187, 221, 214];
-pub const INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG: [u8; 8] = [34, 128, 121, 45, 171, 62, 210, 126];
-pub const INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG2: [u8; 8] = [71, 208, 43, 98, 147, 202, 246, 30];
-pub const INITIALIZE_CUSTOMIZABLE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL: [u8; 8] = [119, 240, 111, 39, 145, 106, 180, 83];
+pub const INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG: [u8; 8] = [7, 166, 138, 171, 206, 171, 236, 244];
+pub const INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG2: [u8; 8] = [48, 149, 220, 130, 61, 11, 9, 178];
+pub const INITIALIZE_CUSTOMIZABLE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL: [u8; 8] = [145, 24, 172, 194, 219, 125, 3, 190];
 pub const UPDATE_ACTIVATION_POINT: [u8; 8] = [186, 178, 111, 80, 9, 246, 167, 101];
 pub const WITHDRAW_PROTOCOL_FEES: [u8; 8] = [40, 126, 172, 205, 67, 145, 97, 185];
 pub const SET_WHITELISTED_VAULT: [u8; 8] = [190, 213, 253, 33, 48, 146, 248, 76];
@@ -409,9 +418,13 @@ impl<'a> TryFrom<&'a [u8]> for AmmInstruction {
         let (disc, payload) = data.split_at(8);
         let discriminator: [u8; 8] = disc.try_into().expect("slice len 8");
         Ok(match discriminator {
-            INITIALIZE_PERMISSIONED_POOL => Self::InitializePermissionedPool(InitializePermissionedPoolInstruction::try_from_slice(payload)?),
-            INITIALIZE_PERMISSIONLESS_POOL => Self::InitializePermissionlessPool(InitializePermissionlessPoolInstruction::try_from_slice(payload)?),
-            INITIALIZE_PERMISSIONLESS_POOL_WITH_FEE_TIER => {
+            INITIALIZE_PERMISSIONED_POOL | IDL_INITIALIZE_PERMISSIONED_POOL => {
+                Self::InitializePermissionedPool(InitializePermissionedPoolInstruction::try_from_slice(payload)?)
+            }
+            INITIALIZE_PERMISSIONLESS_POOL | IDL_INITIALIZE_PERMISSIONLESS_POOL => {
+                Self::InitializePermissionlessPool(InitializePermissionlessPoolInstruction::try_from_slice(payload)?)
+            }
+            INITIALIZE_PERMISSIONLESS_POOL_WITH_FEE_TIER | IDL_INITIALIZE_PERMISSIONLESS_POOL_WITH_FEE_TIER => {
                 Self::InitializePermissionlessPoolWithFeeTier(InitializePermissionlessPoolWithFeeTierInstruction::try_from_slice(payload)?)
             }
             ENABLE_OR_DISABLE_POOL => Self::EnableOrDisablePool(EnableOrDisablePoolInstruction::try_from_slice(payload)?),
@@ -430,15 +443,21 @@ impl<'a> TryFrom<&'a [u8]> for AmmInstruction {
             CLAIM_FEE => Self::ClaimFee(ClaimFeeInstruction::try_from_slice(payload)?),
             CREATE_CONFIG => Self::CreateConfig(CreateConfigInstruction::try_from_slice(payload)?),
             CLOSE_CONFIG => Self::CloseConfig,
-            INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG => Self::InitializePermissionlessConstantProductPoolWithConfig(
-                InitializePermissionlessConstantProductPoolWithConfigInstruction::try_from_slice(payload)?,
-            ),
-            INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG2 => Self::InitializePermissionlessConstantProductPoolWithConfig2(
-                InitializePermissionlessConstantProductPoolWithConfig2Instruction::try_from_slice(payload)?,
-            ),
-            INITIALIZE_CUSTOMIZABLE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL => Self::InitializeCustomizablePermissionlessConstantProductPool(
-                InitializeCustomizablePermissionlessConstantProductPoolInstruction::try_from_slice(payload)?,
-            ),
+            INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG | IDL_INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG => {
+                Self::InitializePermissionlessConstantProductPoolWithConfig(InitializePermissionlessConstantProductPoolWithConfigInstruction::try_from_slice(
+                    payload,
+                )?)
+            }
+            INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG2 | IDL_INITIALIZE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL_WITH_CONFIG2 => {
+                Self::InitializePermissionlessConstantProductPoolWithConfig2(InitializePermissionlessConstantProductPoolWithConfig2Instruction::try_from_slice(
+                    payload,
+                )?)
+            }
+            INITIALIZE_CUSTOMIZABLE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL | IDL_INITIALIZE_CUSTOMIZABLE_PERMISSIONLESS_CONSTANT_PRODUCT_POOL => {
+                Self::InitializeCustomizablePermissionlessConstantProductPool(
+                    InitializeCustomizablePermissionlessConstantProductPoolInstruction::try_from_slice(payload)?,
+                )
+            }
             UPDATE_ACTIVATION_POINT => Self::UpdateActivationPoint(UpdateActivationPointInstruction::try_from_slice(payload)?),
             WITHDRAW_PROTOCOL_FEES => Self::WithdrawProtocolFees,
             SET_WHITELISTED_VAULT => Self::SetWhitelistedVault(SetWhitelistedVaultInstruction::try_from_slice(payload)?),
