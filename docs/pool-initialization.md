@@ -25,6 +25,7 @@ The protocol module names below are relative to `substreams_solana_idls`.
 | `aldrin` | `Initialize` (AMM V2) | `get_initialize_accounts`, 14; underlying mints require reserve context |
 | `byreal::clmm` | `CreatePool` | `get_create_pool_accounts`, 16 |
 | `pancakeswap` | `CreatePool` | `get_create_pool_accounts`, 13 |
+| `raydium::cpmm` | `instructions::unpack_initialize_v2` | `get_initialize_v2_accounts`, 19 |
 | `raydium::launchpad` | `Initialize`, `InitializeV2`, `InitializeWithToken2022` | `get_initialize_accounts` / `get_initialize_v2_accounts`, 18; `get_initialize_with_token_2022_accounts`, 15 |
 | `raydium::clmm::v3` | `CreateCustomizablePool`, `CreateCustomizablePoolV2`, `CreatePermissionedPool` | corresponding `get_create_*_accounts`, 13 / 14 / 15 |
 | `phoenix` | `PhonenixInstruction::InitializeMarket` | `get_initialize_market_accounts`, 10; existing enum spelling retained |
@@ -169,6 +170,23 @@ for the two fee fields even when the option is absent. Only a decoded
 A present fee must consume the payload. The [CPI event reader](../src/raydium/launchpad/anchor_cpi_event.rs)
 accepts the bundled IDL marker for `PoolCreateEvent` as well as the previous
 marker. An event by itself cannot prove that an initializer committed.
+
+### Raydium CPMM InitializeV2
+
+The [program](https://github.com/raydium-io/raydium-cp-swap/blob/4de13496fb3d80a69265cc9765f497f13a877908/programs/cp-swap/src/lib.rs)
+takes three little-endian u64s and an optional creator fee side. The
+[account layout](https://github.com/raydium-io/raydium-cp-swap/blob/4de13496fb3d80a69265cc9765f497f13a877908/programs/cp-swap/src/instructions/initialize_v2.rs)
+drops the rent sysvar from Initialize. Use the separate V2 reader to
+preserve exhaustive matches on the existing instruction enum. The named
+account prefix permits remaining accounts. `is_canonical()` checks mainnet
+programs, fee receiver, mint order and six PDA derivations. Independently
+signed pool addresses require a different proof.
+
+[Slot 481480850, transaction 215](https://solscan.io/tx/Ckt4Cs255ypLMAiL7zgEf78RGXTehQyHSohw79ZtkccT4SUb4ZWL7P7nkQr9fZizoxWogWpwPCxaCjbJNKQUb89)
+supplied the [fixture](../tests/raydium_cpmm_initialize_v2.rs). Outer
+instruction 5 used 19 accounts and `Some(OnlyToken0)`. Verify the creator
+signature, committed invocation, allocations and deposits separately before
+admitting a pool.
 
 ### Raydium AMM v4
 
