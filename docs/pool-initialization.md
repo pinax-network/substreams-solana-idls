@@ -112,6 +112,39 @@ See the [service documentation](https://idl.solana.com/docs).
 
 ## Historical pool creation
 
+### Raydium CLMM
+
+Use [`raydium::clmm::v3::historical::create_pool`](../src/raydium/clmm/v3/historical.rs)
+with exactly 11 resolved accounts. The [earlier constructor](https://github.com/raydium-io/raydium-clmm/blob/b8f7ed9ea43fd2d8912d09e10b627b5d813fb1ae/programs/amm/src/instructions/create_pool.rs)
+takes just a square root price after the discriminator. The [later constructor](https://github.com/raydium-io/raydium-clmm/blob/e0e749bef055756fb44d8803ed34068d4fe042fd/programs/amm/src/instructions/create_pool.rs)
+adds an opening time. Only zero is qualified for the latter. The reader checks
+mint order, pool and vault addresses, price bounds and the SPL program tail.
+A 24-byte prefix could be a truncated modern instruction. Check the full layout
+and call `matches_event` on the unique `PoolCreatedEvent` emitted directly by
+the same successful invocation. Verify the signed observation allocation,
+new pool account and both token vaults. See the [captures](../tests/raydium_clmm_historical.rs).
+
+### Meteora DLMM
+
+[`meteora::dlmm::historical::decode`](../src/meteora/dlmm/historical.rs)
+takes the original outer initializer and its direct `LbPairCreate` event
+instruction in the same transaction. It binds the event authority, pair,
+ordered X and Y mints, bin step and [derived addresses](https://github.com/MeteoraAg/dlmm-sdk/blob/3a8ffd8b3c0b0f6af44dd026b7969a765d819e45/ts-client/src/dlmm/helpers/derive.ts).
+Keep the original mint order when returning assets. Sorting is only for
+the pair address. The permissioned layouts follow the [preset](https://www.npmjs.com/package/@meteora-ag/dlmm/v/1.0.6)
+and [explicit bounds](https://www.npmjs.com/package/@meteora-ag/dlmm/v/1.2.2)
+forms. Both require proof of the base signer.
+
+The 13-account pre-preset initializer and the three customizable forms are
+based on [finalized transaction captures](../tests/fixtures/pool-initialization/meteora-dlmm-historical.txt).
+The latter carry one or two undocumented zero bytes after complete parameters.
+Only the observed flag and suffix combinations are supported in the event-bound
+reader. Generic instruction decoding remains strict. Verify the committed
+invocation trace, funder, new pair, oracle and reserve allocations, SPL or
+Token-2022 account initialization and opening balances in the consumer.
+[Negative tests](../tests/meteora_dlmm_historical.rs) cover event provenance,
+corruption and unsupported suffixes.
+
 ### Meteora Dynamic AMM v1
 
 Use [`meteora::amm::initialization::decode`](../src/meteora/amm/initialization.rs)

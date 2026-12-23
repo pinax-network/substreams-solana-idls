@@ -2,6 +2,7 @@ use substreams_solana_macro::b58;
 
 pub mod accounts;
 pub mod events;
+pub mod historical;
 pub mod instructions;
 
 /// Raydium CLMM v3 program

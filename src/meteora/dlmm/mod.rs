@@ -2,6 +2,7 @@ use substreams_solana_macro::b58;
 
 pub mod accounts;
 pub mod anchor_cpi_event;
+pub mod historical;
 pub mod instructions;
 
 /// Meteora DLMM Program
