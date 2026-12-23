@@ -23,7 +23,7 @@ const ANCHOR_DISC: [u8; 8] = [0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d];
 // const INCREASE_OBSERVATION: [u8; 8] = [99, 249, 17, 121, 166, 156, 207, 215];
 // const INCREASE_POSITION_LENGTH: [u8; 8] = [157, 239, 42, 204, 30, 56, 223, 46];
 // const INITIALIZE_REWARD: [u8; 8] = [211, 153, 88, 62, 149, 60, 177, 70];
-// const LB_PAIR_CREATE: [u8; 8] = [185, 74, 252, 125, 27, 215, 188, 111];
+const LB_PAIR_CREATE: [u8; 8] = [185, 74, 252, 125, 27, 215, 188, 111];
 // const POSITION_CLOSE: [u8; 8] = [255, 196, 16, 107, 28, 202, 53, 128];
 // const POSITION_CREATE: [u8; 8] = [144, 142, 252, 84, 157, 53, 37, 121];
 // const REBALANCING: [u8; 8] = [0, 109, 117, 179, 61, 91, 199, 200];
@@ -134,4 +134,31 @@ impl<'a> TryFrom<&'a [u8]> for MeteoraDlmmAnchorCpiEvent {
 
 pub fn unpack(data: &[u8]) -> Result<MeteoraDlmmAnchorCpiEvent, ParseError> {
     MeteoraDlmmAnchorCpiEvent::try_from(data)
+}
+
+/// LbPairCreate contains the pair, bin step and ordered token mints.
+#[derive(Debug, Clone, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+pub struct LbPairCreateEvent {
+    pub lb_pair: Pubkey,
+    pub bin_step: u16,
+    pub token_x: Pubkey,
+    pub token_y: Pubkey,
+}
+
+/// Require the complete self-CPI envelope, including both discriminators.
+/// The caller must verify the emitting program, parent and invocation outcome.
+pub fn unpack_lb_pair_create(data: &[u8]) -> Result<LbPairCreateEvent, ParseError> {
+    if data.len() != 114 {
+        return Err(ParseError::InvalidLength {
+            expected: 114,
+            got: data.len(),
+        });
+    }
+    if data[..8] != ANCHOR_DISC {
+        return Err(ParseError::AnchorUnknown(data[..8].try_into().expect("checked length")));
+    }
+    if data[8..16] != LB_PAIR_CREATE {
+        return Err(ParseError::Unknown(data[8..16].try_into().expect("checked length")));
+    }
+    Ok(LbPairCreateEvent::try_from_slice(&data[16..])?)
 }

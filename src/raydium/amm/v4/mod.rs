@@ -1,5 +1,6 @@
 use substreams_solana_macro::b58;
 pub mod accounts;
+pub mod historical;
 pub mod instructions;
 pub mod logs;
 

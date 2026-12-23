@@ -3,6 +3,89 @@
 mod tests {
     use hex_literal::hex;
     use substreams_solana_idls::raydium::launchpad;
+    use substreams_solana_idls::raydium::launchpad::{anchor_cpi_event as events, instructions};
+
+    // Slot 484242725, transaction 332, instruction 2 and its pool creation self-CPI (inner 3).
+    // https://solscan.io/tx/2h4xSNBTVtuZUNFg5fQkKExfst2su8DQPVkCoa8inxBXaU31yZuXfzgVeK9LFXeyGbjZ5qPHyqrhePGER6uzrvW5
+    const PADDED_INIT: [u8; 172] = hex!(
+        "25be7ede2c9aab11060d000000436f6d7075746520746f6b656e07000000436f6d707574654500000068747470733a2f
+         2f676174657761792e697279732e78797a2f416b3164593731656d44376256476b6a714e6b567a3834326d736d46774e
+         43677a61574c624c4b567244566e000080c6a47e8d03000078c5fb51d10200684ce73701000000010000000000000000
+         00000000000000000000000000000000000000000000000000000000"
+    );
+    const POOL_CPI: [u8; 265] = hex!(
+        "e445a52e51cb9a1d97d7e20976a173ae0e078cc33ae2617b3410f0a08a9dc85de6e5e26c549bdc710639c6542dc2fc4c
+         5556b8fcc34ccb8b11c7e93501a4e982f7c2c5539fbb4af7e0e8a15bf29ecd5175a2d0f2068ed6eccb063fd121614241
+         8a053df0e2c4c4fce734794e861dafa6060d000000436f6d7075746520746f6b656e07000000436f6d70757465450000
+         0068747470733a2f2f676174657761792e697279732e78797a2f416b3164593731656d44376256476b6a714e6b567a38
+         34326d736d46774e43677a61574c624c4b567244566e000080c6a47e8d03000078c5fb51d10200684ce7370100000001
+         00000000000000000000000000000000000000000000000000"
+    );
+
+    #[test]
+    fn token_2022_padded_none_matches_creation_event() {
+        let instructions::RaydiumLaunchpadInstruction::InitializeWithToken2022(init) = instructions::unpack(&PADDED_INIT).unwrap() else {
+            panic!("expected Token-2022 initialization")
+        };
+        assert_eq!(init.transfer_fee_extension_param, None);
+        assert_eq!(init.base_mint_param.decimals, 6);
+        assert_eq!(init.base_mint_param.symbol, "Compute");
+        assert_eq!(borsh::to_vec(&init).unwrap(), &PADDED_INIT[8..PADDED_INIT.len() - 10]);
+
+        let events::RaydiumLaunchpadAnchorCpiEvent::PoolCreateEvent(event) = events::unpack(&POOL_CPI).unwrap() else {
+            panic!("expected pool creation")
+        };
+        assert_eq!(event.pool_state.to_string(), "wmPKoBF57teyWi4ytVKwmQiADzef4HrNnzi3zFH9a7D");
+        assert_eq!(event.creator.to_string(), "6k8MRsuMG2ZgoyUcGagnF4fMZZdgujq5dQnq7ooPLiE4");
+        assert_eq!(event.config.to_string(), "8vChNhMLR5X3YAvHJ4s6PPWo2272eRcCvmhNwmLWkvSZ");
+        assert_eq!(event.base_mint_param, init.base_mint_param);
+        assert_eq!(event.curve_param, init.curve_param);
+        assert_eq!(event.vesting_param, init.vesting_param);
+        assert_eq!(event.amm_fee_on, init.amm_fee_on);
+    }
+
+    #[test]
+    fn token_2022_only_accepts_exact_zero_padding_for_none() {
+        let tag = PADDED_INIT.len() - 11;
+        let canonical = &PADDED_INIT[..=tag];
+        assert_eq!(instructions::unpack(canonical).unwrap(), instructions::unpack(&PADDED_INIT).unwrap());
+        for len in 0..PADDED_INIT.len() {
+            if len != canonical.len() {
+                assert!(instructions::unpack(&PADDED_INIT[..len]).is_err(), "accepted length {len}");
+            }
+        }
+        assert!(instructions::unpack(&[PADDED_INIT.as_slice(), &[0]].concat()).is_err());
+        for i in tag + 1..PADDED_INIT.len() {
+            let mut nonzero = PADDED_INIT;
+            nonzero[i] = 1;
+            assert!(instructions::unpack(&nonzero).is_err());
+        }
+        let mut some = PADDED_INIT;
+        some[tag] = 1;
+        let instructions::RaydiumLaunchpadInstruction::InitializeWithToken2022(init) = instructions::unpack(&some).unwrap() else {
+            panic!("expected Token-2022 initialization")
+        };
+        assert!(init.transfer_fee_extension_param.is_some());
+        assert!(instructions::unpack(&[some.as_slice(), &[0; 10]].concat()).is_err());
+        some[tag] = 2;
+        assert!(instructions::unpack(&some).is_err());
+    }
+
+    #[test]
+    fn pool_event_accepts_both_discriminators_with_exact_payload() {
+        let mut legacy = POOL_CPI;
+        legacy[8..16].copy_from_slice(&hex!("23131bd51524c27b"));
+        let expected = events::unpack(&POOL_CPI).unwrap();
+        for data in [POOL_CPI, legacy] {
+            assert_eq!(events::unpack(&data).unwrap(), expected);
+            assert_eq!(events::unpack(&data[8..]).unwrap(), expected);
+            assert!(events::unpack(&data[..data.len() - 1]).is_err());
+            assert!(events::unpack(&[data.as_slice(), &[0]].concat()).is_err());
+        }
+        let mut wrong = POOL_CPI;
+        wrong[8] ^= 0x80;
+        assert!(events::unpack(&wrong).is_err());
+    }
 
     #[test]
     fn unpack_launchpad_trade_event() {

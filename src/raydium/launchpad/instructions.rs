@@ -125,7 +125,20 @@ impl<'a> TryFrom<&'a [u8]> for RaydiumLaunchpadInstruction {
         Ok(match discriminator {
             INITIALIZE => Self::Initialize(InitializeInstruction::try_from_slice(payload)?),
             INITIALIZE_V2 => Self::InitializeV2(InitializeV2Instruction::try_from_slice(payload)?),
-            INITIALIZE_WITH_TOKEN_2022 => Self::InitializeWithToken2022(InitializeWithToken2022Instruction::try_from_slice(payload)?),
+            INITIALIZE_WITH_TOKEN_2022 => {
+                let mut rest = payload;
+                let init = InitializeWithToken2022Instruction::deserialize(&mut rest)?;
+                // Some Launchpad clients reserve the entire transfer fee (u16 + u64)
+                // even for None. Require precisely that zero-filled reservation.
+                let padded_none = init.transfer_fee_extension_param.is_none() && rest == [0; 10];
+                if !rest.is_empty() && !padded_none {
+                    return Err(ParseError::InvalidLength {
+                        expected: payload.len() - rest.len(),
+                        got: payload.len(),
+                    });
+                }
+                Self::InitializeWithToken2022(init)
+            }
             BUY_EXACT_IN => Self::BuyExactIn(BuyExactInInstruction::try_from_slice(payload)?),
             BUY_EXACT_OUT => Self::BuyExactOut(BuyExactOutInstruction::try_from_slice(payload)?),
             SELL_EXACT_IN => Self::SellExactIn(SellExactInInstruction::try_from_slice(payload)?),

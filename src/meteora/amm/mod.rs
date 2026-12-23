@@ -2,6 +2,7 @@ use substreams_solana_macro::b58;
 
 pub mod accounts;
 pub mod events;
+pub mod initialization;
 pub mod instructions;
 
 /// Meteora Pools Program

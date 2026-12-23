@@ -342,3 +342,138 @@ mod tests {
         assert!(matches!(err, AccountsError::Missing { .. }));
     }
 }
+
+mod historical_initializers {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use solana_program::{pubkey::Pubkey, sysvar::rent};
+    use substreams_solana_idls::{
+        raydium::amm::v4::{
+            historical::{self, Layout, AUTHORITY},
+            instructions,
+        },
+        serum,
+        spl::token,
+    };
+
+    // Original mainnet initializer and follow-up from slot 70693307, tx 191.
+    // Preserve resolved keys in instruction order, including the Serum market.
+    // https://explorer.solana.com/tx/2w7mH2ZjBdArC4x1Lej2yx8DPZLxvBQmcxqMAQWyQJq1k22D8Jaxuj1RqGoQNr1o6ppkhWDx4m5wMNYMEHYtbghU
+    const SIGNED: &str =
+        "AP4KAaCGAQAAAAAAiBMAAAAAAAABAAAAAAAAAADKmjsAAAAAQEIPAAAAAAAFAAAAAAAAABAnAAAAAAAAGQAAAAAAAAAQJwAAAAAAACEAAAAAAAAAZAAAAAAAAAADAAAAAAAAAOgDAAAAAAAA";
+    fn keys() -> [Pubkey; 14] {
+        [
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "DVa7Qmb5ct9RCpaU7UTpSaf3GVMYz17vNVU67XpdCRut",
+            "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1",
+            "7UF3m8hDGZ6bNnHzaT2YHrhp7A7n9qFfBj6QEpHPv5S8",
+            "C3sT1R3nsw4AVdepvLTLKr5Gvszr7jufyBWUCvy4TUvT",
+            "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+            "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+            "3wqhzSB9avepM9xMteiZnbJw75zmTBDVmPFLTQAGcSMN",
+            "5GtSbKJEPaoumrDzNj4kGkgZtfDyUceKaHrPziazALC1",
+            "8VuvrSWfQP8vdbuMAP9AkfgLxU9hbRR6BmTJ8Gfas9aK",
+            "3f4sHJ9d9oENL5R8fXmu1UQMMQXKnqsxQmfFExPNSHs9",
+            "FBzqDD1cBgkZ1h6tiZNFpkh4sZyg6AG8K5P9DSuJoS5F",
+            "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin",
+            "teE55QrL4a4QSfydR9dnHF97jgCfptpuigbb53Lo95g",
+        ]
+        .map(|key| key.parse().unwrap())
+    }
+
+    #[test]
+    fn signed_with_exact_configuration_and_bound_setup() {
+        let data = STANDARD.decode(SIGNED).unwrap();
+        let accounts = keys();
+        let init = historical::initialize(&data, &accounts).unwrap();
+        assert!(matches!(init.layout, Layout::Signed { .. }));
+        assert_eq!(init.pool, accounts[1]);
+        assert_eq!(init.mints, accounts[5..7]);
+        assert_eq!(init.vaults, accounts[7..9]);
+        let mut setup = [
+            accounts[0],
+            "SysvarRent111111111111111111111111111111111".parse().unwrap(),
+            accounts[1],
+            accounts[2],
+            accounts[3],
+            accounts[7],
+            accounts[8],
+            "3K2uLkKwVVPvZuMhcQAPLF8hw95somMeNwJS7vgWYrsJ".parse().unwrap(),
+            accounts[12],
+            accounts[13],
+            "2kVNVEgHicvfwiyhT2T51YiQGMPFWLMSp8qXc1hHzkpU".parse().unwrap(),
+            "5AXZV7XfR7Ctr6yjQ9m9dbgycKeUXWnWqHwBTZT6mqC7".parse().unwrap(),
+            "8RrrYN9WtASWGv9KfC5maF6AKxT6GSCikZ8SkSaimGZa".parse().unwrap(),
+            "58KcficuUqPDcMittSddhT8LzsPJoH46YP4uURoMo5EB".parse().unwrap(),
+            "AvKStCiY8LTp3oDFrMkiHHxxhxk4sQUWnGVcetm4kRpy".parse().unwrap(),
+            "Hj9kckvMX96mQokfMBzNCYEYMLEBYKQ9WwSc1GxasW11".parse().unwrap(),
+        ];
+        let paired = init.setup(&[1, 254], &setup).unwrap();
+        assert_eq!(paired.market_vaults, setup[10..12]);
+        assert!(init.setup(&[1, 0], &setup).is_none());
+        assert!(init.setup(&[1, 254], &setup[..15]).is_none());
+        setup.swap(5, 6);
+        assert!(init.setup(&[1, 254], &setup).is_none());
+        for end in 0..data.len() {
+            assert!(historical::initialize(&data[..end], &accounts).is_none());
+        }
+        for index in 0..data.len() {
+            let mut altered = data.clone();
+            altered[index] ^= 1;
+            assert!(historical::initialize(&altered, &accounts).is_none());
+        }
+        assert!(historical::initialize(&[data, vec![0]].concat(), &accounts).is_none());
+    }
+
+    #[test]
+    fn short_initialize_needs_exact_account_layout() {
+        let mut keys: Vec<_> = (1..=19).map(|byte| Pubkey::new_from_array([byte; 32])).collect();
+        keys[0] = Pubkey::new_from_array(token::PROGRAM_ID);
+        keys[1] = Pubkey::default();
+        keys[2] = rent::ID;
+        keys[4] = AUTHORITY;
+        keys[15] = Pubkey::new_from_array(serum::PROGRAM_ID);
+        let data = [0, 254];
+        assert!(instructions::unpack(&data).is_err());
+        for len in 0..18 {
+            assert!(historical::initialize(&data, &keys[..len]).is_none());
+        }
+        for len in 18..=19 {
+            let init = historical::initialize(&data, &keys[..len]).unwrap();
+            assert_eq!(
+                init.layout,
+                Layout::Inline {
+                    payer: keys[17],
+                    target: keys[12],
+                    discount: keys[..len].get(18).copied()
+                }
+            );
+            assert_eq!(init.pool, keys[3]);
+            assert_eq!(init.mints, keys[7..9]);
+            assert_eq!(init.vaults, keys[9..11]);
+        }
+        keys.remove(12);
+        let paired = historical::initialize(&data, &keys[..17]).unwrap();
+        assert_eq!(paired.layout, Layout::Paired { payer: keys[16] });
+        assert_eq!(paired.lp_destination, keys[12]);
+        assert!(historical::initialize(&[0, 253], &keys[..17]).is_none());
+        assert!(historical::initialize(&[0, 254, 0], &keys[..17]).is_none());
+        keys[8] = keys[7];
+        assert!(historical::initialize(&data, &keys[..17]).is_none());
+    }
+
+    #[test]
+    fn serum_setup_proves_bid_side_price_and_amount() {
+        let order = STANDARD.decode("AAoAAAAAAAAAAQAAAAAAAAABAAAAAAAAAGQAAAAAAAAAAAAAAAAAAAAVzVsHAAAAAP//").unwrap();
+        let mut cancel = STANDARD.decode("AAsAAAAAAAAASL////////8BAAAAAAAAAA==").unwrap();
+        assert_eq!(historical::setup_bid(&order, &cancel), Some(100));
+        assert!(historical::setup_bid(&order[..50], &cancel).is_none());
+        assert!(historical::setup_bid(&order, &cancel[..24]).is_none());
+        cancel[5] ^= 1;
+        assert!(historical::setup_bid(&order, &cancel).is_none());
+        cancel[5] ^= 1;
+        cancel[17] ^= 1;
+        assert!(historical::setup_bid(&order, &cancel).is_none());
+        assert!(historical::is_open_orders(&[0, 15, 0, 0, 0]));
+        assert!(!historical::is_open_orders(&[0, 15, 0, 0, 0, 0]));
+    }
+}

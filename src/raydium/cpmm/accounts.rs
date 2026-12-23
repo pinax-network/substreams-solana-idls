@@ -428,6 +428,44 @@ pub fn get_initialize_accounts(ix: &InstructionView) -> Result<InitializeAccount
     InitializeAccounts::try_from(ix)
 }
 
+// Same ordered prefix as Initialize, without its rent sysvar. Additional
+// support-mint accounts are outside this named prefix.
+accounts!(InitializeV2Accounts, get_initialize_v2_accounts, {
+    creator, amm_config, authority, pool_state, token_0_mint, token_1_mint,
+    lp_mint, creator_token_0, creator_token_1, creator_lp_token, token_0_vault,
+    token_1_vault, create_pool_fee, observation_state, token_program,
+    token_0_program, token_1_program, associated_token_program, system_program,
+});
+
+impl InitializeV2Accounts {
+    /// Check the canonical mainnet PDA layout. The program also permits
+    /// an independently signed pool address, which needs different evidence.
+    /// The caller must still verify the invocation and token accounts.
+    pub fn is_canonical(&self) -> bool {
+        use crate::spl::{token, token_2022};
+        use solana_program::pubkey;
+        let program = Pubkey::new_from_array(super::PROGRAM_ID);
+        let matches = |key: Pubkey, seeds: &[&[u8]]| Pubkey::try_find_program_address(seeds, &program).is_some_and(|(k, _)| k == key);
+        let pool = self.pool_state.as_ref();
+        let mint0 = self.token_0_mint.as_ref();
+        let mint1 = self.token_1_mint.as_ref();
+        mint0 < mint1
+            && self.token_program.to_bytes() == token::PROGRAM_ID
+            && [self.token_0_program, self.token_1_program]
+                .iter()
+                .all(|p| matches!(p.to_bytes(), token::PROGRAM_ID | token_2022::PROGRAM_ID))
+            && self.system_program == Pubkey::default()
+            && self.associated_token_program == pubkey!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL")
+            && self.create_pool_fee == pubkey!("DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8")
+            && matches(self.authority, &[b"vault_and_lp_mint_auth_seed"])
+            && matches(self.pool_state, &[b"pool", self.amm_config.as_ref(), mint0, mint1])
+            && matches(self.lp_mint, &[b"pool_lp_mint", pool])
+            && matches(self.token_0_vault, &[b"pool_vault", pool, mint0])
+            && matches(self.token_1_vault, &[b"pool_vault", pool, mint1])
+            && matches(self.observation_state, &[b"observation", pool])
+    }
+}
+
 /// Accounts for the `initialize_with_permission` instruction.
 #[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct InitializeWithPermissionAccounts {

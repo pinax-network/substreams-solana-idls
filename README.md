@@ -6,6 +6,14 @@ This crate bundles byte-codecs that turn on-chain **instruction** and **event** 
 
 ---
 
+## Version 2.1
+
+[Pool initialization](docs/pool-initialization.md) covers historical Meteora
+AMM v1 and DLMM layouts, Raydium AMM v4, Launchpad and CLMM constructors,
+and Raydium CPMM `InitializeV2`. Use `raydium::cpmm::instructions::unpack_initialize_v2`
+with `get_initialize_v2_accounts` for the 19 named accounts. Verify execution
+and account evidence before storing a creation.
+
 ## Protocol Coverage
 
 | Ecosystem | Protocol / App | Program ID |
@@ -76,7 +84,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-substreams-solana-idls = { git = "https://github.com/pinax-network/substreams-solana-idls" }
+substreams-solana-idls = "2.1"
 substreams-solana = "0.16.0"
 ```
 

@@ -14,6 +14,7 @@ pub const CREATE_AMM_CONFIG: [u8; 8] = [137, 52, 237, 212, 215, 117, 108, 104];
 pub const CREATE_PERMISSION_PDA: [u8; 8] = [135, 136, 2, 216, 137, 169, 181, 202];
 pub const DEPOSIT: [u8; 8] = [242, 35, 198, 137, 82, 225, 242, 182];
 pub const INITIALIZE: [u8; 8] = [175, 175, 109, 31, 13, 152, 155, 237];
+pub const INITIALIZE_V2: [u8; 8] = [67, 153, 175, 39, 218, 16, 38, 32];
 pub const INITIALIZE_WITH_PERMISSION: [u8; 8] = [63, 55, 254, 65, 49, 178, 89, 121];
 pub const SWAP_BASE_INPUT: [u8; 8] = [143, 190, 90, 218, 196, 30, 51, 222];
 pub const SWAP_BASE_OUTPUT: [u8; 8] = [55, 217, 98, 86, 163, 74, 180, 173];
@@ -122,6 +123,25 @@ pub struct InitializeInstruction {
     pub init_amount_0: u64,
     pub init_amount_1: u64,
     pub open_time: u64,
+}
+
+/// Permissionless creation with an optional creator fee side.
+#[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct InitializeV2Instruction {
+    pub init_amount_0: u64,
+    pub init_amount_1: u64,
+    pub open_time: u64,
+    pub creator_fee_on: Option<CreatorFeeOn>,
+}
+
+/// Keep the public v1 instruction enum exhaustive for existing consumers.
+/// Borsh requires exactly 33 bytes for None or 34 bytes for Some, including the selector.
+pub fn unpack_initialize_v2(data: &[u8]) -> Result<InitializeV2Instruction, ParseError> {
+    let (disc, payload) = data.split_at_checked(8).ok_or(ParseError::TooShort(data.len()))?;
+    if disc != INITIALIZE_V2 {
+        return Err(ParseError::Unknown(disc.try_into().expect("eight-byte selector")));
+    }
+    Ok(InitializeV2Instruction::try_from_slice(payload)?)
 }
 
 /// Create a pool with permission

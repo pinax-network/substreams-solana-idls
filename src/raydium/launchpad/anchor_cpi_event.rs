@@ -9,7 +9,10 @@ use solana_program::pubkey::Pubkey;
 // -----------------------------------------------------------------------------
 pub const CLAIM_VESTED_EVENT: [u8; 8] = [21, 194, 114, 87, 120, 211, 226, 32];
 pub const CREATE_VESTING_EVENT: [u8; 8] = [201, 216, 28, 169, 227, 76, 208, 95];
+/// Original reader discriminator retained for compatibility.
 pub const POOL_CREATE_EVENT: [u8; 8] = [35, 19, 27, 213, 21, 36, 194, 123];
+/// Anchor `event:PoolCreateEvent` discriminator from the bundled Launchpad IDL.
+pub const POOL_CREATE_EVENT_IDL: [u8; 8] = [151, 215, 226, 9, 118, 161, 115, 174];
 pub const TRADE_EVENT: [u8; 8] = [189, 219, 127, 211, 78, 230, 97, 238];
 pub const TRADE_EVENT_LEN_V1: usize = 139;
 pub const TRADE_EVENT_LEN_V2: usize = 130;
@@ -188,7 +191,7 @@ impl<'a> TryFrom<&'a [u8]> for RaydiumLaunchpadAnchorCpiEvent {
         Ok(match disc {
             CLAIM_VESTED_EVENT => Self::ClaimVestedEvent(ClaimVestedEvent::try_from_slice(payload)?),
             CREATE_VESTING_EVENT => Self::CreateVestingEvent(CreateVestingEvent::try_from_slice(payload)?),
-            POOL_CREATE_EVENT => Self::PoolCreateEvent(PoolCreateEvent::try_from_slice(payload)?),
+            POOL_CREATE_EVENT | POOL_CREATE_EVENT_IDL => Self::PoolCreateEvent(PoolCreateEvent::try_from_slice(payload)?),
             TRADE_EVENT => match payload.len() {
                 TRADE_EVENT_LEN_V1 => Self::TradeEventV1(TradeEventV1::try_from_slice(payload)?),
                 TRADE_EVENT_LEN_V2 => Self::TradeEventV2(TradeEventV2::try_from_slice(payload)?),
