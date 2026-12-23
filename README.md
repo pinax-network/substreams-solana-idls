@@ -129,6 +129,8 @@ Examples:
 
 ---
 
+See [Pump AMM and historical bonding curve creation](docs/pump-amm-creation.md) for the supported layouts and required execution evidence.
+
 ## Quick Start (Pump.fun example)
 
 ```rust

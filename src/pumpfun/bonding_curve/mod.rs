@@ -1,6 +1,7 @@
 use substreams_solana_macro::b58;
 pub mod accounts;
 pub mod events;
+pub mod historical;
 pub mod instructions;
 
 /// PumpFun Bonding Curve

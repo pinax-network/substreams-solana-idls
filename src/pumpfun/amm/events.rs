@@ -11,6 +11,8 @@ const PUMP_EVENT: [u8; 8] = [0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d];
 const BUY_EVENT: [u8; 8] = [103, 244, 82, 31, 44, 245, 119, 119];
 const CREATE_CONFIG_EVENT: [u8; 8] = [107, 52, 89, 129, 55, 226, 81, 22];
 const CREATE_POOL_EVENT: [u8; 8] = [177, 49, 12, 210, 160, 118, 167, 116]; // b1310cd2a076a774 (341)
+const CREATE_POOL_EVENT_V1_PAYLOAD_SIZE: usize = 293;
+const CREATE_POOL_EVENT_MAYHEM_PAYLOAD_SIZE: usize = 326;
 const CREATE_POOL_EVENT_V3_PAYLOAD_SIZE: usize = 336;
 const DEPOSIT_EVENT: [u8; 8] = [120, 248, 61, 83, 31, 142, 107, 144];
 const DISABLE_EVENT: [u8; 8] = [107, 253, 193, 76, 228, 202, 27, 104];
@@ -40,6 +42,7 @@ pub enum PumpFunAmmEvent {
     WithdrawEvent(WithdrawEvent),
     Unknown,
     CreatePoolEventV3(CreatePoolEventV3),
+    CreatePoolEventMayhem(CreatePoolEventMayhem),
 }
 
 // -------------------------------------------------------------------------
@@ -208,6 +211,13 @@ pub struct CreatePoolEventV2 {
     pub coin_creator: Pubkey,
 }
 
+/// Historical Pump AMM 2c22246 (342 bytes with both discriminators).
+#[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct CreatePoolEventMayhem {
+    pub base: CreatePoolEventV2,
+    pub is_mayhem_mode: bool,
+}
+
 /// Current creation event with the exact official suffix after the V2 fields.
 #[derive(Debug, Clone, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct CreatePoolEventV3 {
@@ -315,7 +325,10 @@ impl<'a> TryFrom<&'a [u8]> for PumpFunAmmEvent {
             BUY_EVENT => Self::BuyEventV2(BuyEventV2::try_from_slice(payload)?),
             SELL_EVENT => Self::SellEventV2(SellEventV2::try_from_slice(payload)?),
             CREATE_CONFIG_EVENT => Self::CreateConfigEvent(CreateConfigEvent::try_from_slice(payload)?),
-            // TO-DO CreatePoolEventV1
+            CREATE_POOL_EVENT if payload.len() == CREATE_POOL_EVENT_V1_PAYLOAD_SIZE => Self::CreatePoolEventV1(CreatePoolEventV1::try_from_slice(payload)?),
+            CREATE_POOL_EVENT if payload.len() == CREATE_POOL_EVENT_MAYHEM_PAYLOAD_SIZE => {
+                Self::CreatePoolEventMayhem(CreatePoolEventMayhem::try_from_slice(payload)?)
+            }
             CREATE_POOL_EVENT if payload.len() == CREATE_POOL_EVENT_V3_PAYLOAD_SIZE => Self::CreatePoolEventV3(CreatePoolEventV3::try_from_slice(payload)?),
             CREATE_POOL_EVENT => Self::CreatePoolEventV2(CreatePoolEventV2::try_from_slice(payload)?),
             DEPOSIT_EVENT => Self::DepositEvent(DepositEvent::try_from_slice(payload)?),
