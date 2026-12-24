@@ -43,6 +43,8 @@ and account evidence before storing a creation.
 | BonkSwap | AMM | `BSwp6bEBihVLdqJRKGgzjcGLHkcTuzmSo1TQkHepzH8p` |
 | Marinade | Liquid Staking | `MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD` |
 | Sanctum | Liquid Staking | `5ocnV1qiCgaQR8Jb8xWnVbApfaygJ8tNoZfgPwsgx9kx` |
+| Toro | Protocol named | `toroWtvp7DNVwSBp3RiYf3g8yydrmRUgmmvfHkwBbqG` |
+| Toro | Protocol live | `62sN5ruWpmEssLxmfwgvEPpsE9oAcUAhJgtWeDdNahHP` |
 | OKX DEX | Aggregation Router V2 | `6m2CDdhRgxpH4WjvdzxAYbGxwdGUz5MziiL5jek2kBma` |
 | DFlow | Swap Aggregator V4 | `DF1ow4tspfHX9JwWJsAb9epbkA8hmpSEAtxXy1V27QBH` |
 | GoonFi | DEX | `goonERTdGsjnkZqWuVjs73BZ3Pb9qoCUdBUL17BnS5j` |

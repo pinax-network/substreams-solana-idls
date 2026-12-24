@@ -19,6 +19,8 @@ pub enum ParseError {
     PumpFunUnknown([u8; 8]),
     #[error("unknown SPL discriminator {0}")]
     SplUnknown(u8),
+    #[error("unknown one-byte discriminator {0}")]
+    ByteUnknown(u8),
     #[error("invalid payload length: expected {expected} bytes, got {got}")]
     InvalidLength { expected: usize, got: usize },
     #[error("unknown Token Metadata discriminator {0}")]
